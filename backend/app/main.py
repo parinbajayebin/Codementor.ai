@@ -5,7 +5,10 @@ This is where the FastAPI app is created, configured, and routes are registered.
 Run with: uvicorn app.main:app --reload
 """
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
@@ -89,3 +92,8 @@ def on_startup():
     logger.info(f"Chunk size: {settings.chunk_size} chars")
     logger.info(f"Top-K retrieval: {settings.top_k}")
     logger.info("=" * 50)
+
+
+frontend_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if (frontend_dist / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")

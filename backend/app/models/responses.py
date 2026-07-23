@@ -25,6 +25,8 @@ class IngestResponse(BaseModel):
     message: str
     repo_id: str
     status: str
+    total_files: int
+    total_chunks: int
 
 
 class FileInfo(BaseModel):

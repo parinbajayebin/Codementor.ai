@@ -33,11 +33,10 @@ export default function App() {
   const fetchRepos = async () => {
     try {
       const data = await api.listRepos();
-      if (Array.isArray(data)) {
-        setRepos(data);
-        if (data.length > 0 && !activeRepo) {
-          setActiveRepo(data[0]);
-        }
+      const repositories = data.repositories;
+      if (Array.isArray(repositories)) {
+        setRepos(repositories);
+        setActiveRepo(current => repositories.find(repo => repo.repo_id === current?.repo_id) ?? repositories[0] ?? null);
       }
     } catch {
       setRepos([]);

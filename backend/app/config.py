@@ -1,14 +1,12 @@
 """
 config.py - Central configuration for CodeMentor AI
 
-Loads environment variables and validates them on startup.
-If any required variable is missing, the app refuses to start.
+Loads settings from the environment and the optional .env file.
 """
 
 import os
 from pathlib import Path
 from pydantic_settings import BaseSettings
-from pydantic import field_validator
 
 
 # Find the .env file: check backend/ first, then project root
@@ -31,10 +29,12 @@ class Settings(BaseSettings):
 
     # --- Required Variables ---
 
-    # OpenRouter API key for accessing Qwen LLM
-    openrouter_api_key: str
+    # Optional OpenRouter API key for generating answers
+    openrouter_api_key: str = ""
 
     # Qdrant Cloud connection URL (required from Phase 2 onwards)
+    qdrant_mode: str = "local"
+    data_directory: Path = Path(".codementor-data")
     qdrant_url: str = ""
 
     # Qdrant Cloud API key (required from Phase 2 onwards)
@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     hf_token: str = ""
 
     # Redis connection URL
-    redis_url: str = "redis://localhost:6379"
+    redis_url: str = ""
 
     # --- Application Settings ---
 
@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     embedding_dimension: int = 384
 
     # LLM model name on OpenRouter
-    llm_model: str = "qwen/qwen3-8b"
+    llm_model: str = "openrouter/free"
 
     # Chunk size in characters (roughly 500 tokens)
     chunk_size: int = 2000
@@ -98,14 +98,6 @@ class Settings(BaseSettings):
             except Exception:
                 pass
         return [origin.strip() for origin in val.split(",") if origin.strip()]
-
-    @field_validator("openrouter_api_key")
-    @classmethod
-    def must_not_be_empty(cls, value: str, info) -> str:
-        """Make sure required env variables are actually set, not empty strings."""
-        if not value or value.strip() == "":
-            raise ValueError(f"{info.field_name} cannot be empty. Check your .env file.")
-        return value
 
     class Config:
         env_file = find_env_file()

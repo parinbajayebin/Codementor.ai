@@ -14,6 +14,10 @@ logger = get_logger(__name__)
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 
+class AnswerUnavailable(Exception):
+    """The configured answer provider could not return an answer."""
+
+
 def generate_answer(
     question: str,
     context: str,
@@ -31,10 +35,7 @@ def generate_answer(
         The generated answer text
     """
     if not settings.openrouter_api_key:
-        raise Exception(
-            "OpenRouter API key not configured. "
-            "Set OPENROUTER_API_KEY in your .env file."
-        )
+        raise AnswerUnavailable("OpenRouter is not configured.")
 
     # Build system prompt instructing LLM to behave as a Code Mentor
     system_prompt = (
@@ -87,26 +88,15 @@ def generate_answer(
 
     try:
         with httpx.Client(timeout=60.0) as client:
-            response = client.post(
-                OPENROUTER_URL,
-                headers=headers,
-                json=payload,
-            )
+            response = client.post(OPENROUTER_URL, json=payload, headers=headers)
+            response.raise_for_status()
+            choices = response.json()["choices"]
+            answer = choices[0]["message"]["content"]
+    except httpx.HTTPStatusError as error:
+        raise AnswerUnavailable(f"OpenRouter returned HTTP {error.response.status_code}.") from error
+    except (httpx.RequestError, ValueError, KeyError, IndexError, TypeError) as error:
+        raise AnswerUnavailable("OpenRouter did not return a usable answer.") from error
 
-            if response.status_code != 200:
-                logger.error(f"OpenRouter API error: Status {response.status_code} - {response.text}")
-                raise Exception(f"OpenRouter API returned error status: {response.status_code}")
-
-            res_json = response.json()
-            choices = res_json.get("choices", [])
-            if not choices:
-                logger.error("No choices returned from OpenRouter API")
-                raise Exception("Empty response from LLM")
-
-            answer = choices[0].get("message", {}).get("content", "").strip()
-            logger.info("Answer generated successfully from LLM")
-            return answer
-
-    except Exception as error:
-        logger.error(f"Failed to communicate with LLM: {error}")
-        raise Exception(f"Failed to generate answer from LLM: {error}")
+    if not isinstance(answer, str) or not answer.strip():
+        raise AnswerUnavailable("OpenRouter returned an empty answer.")
+    return answer.strip()

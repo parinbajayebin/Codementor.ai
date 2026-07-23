@@ -209,6 +209,9 @@ def scan_repository(repo_path: str) -> tuple[list[ParsedFile], list[str]]:
                 return parsed_files, skipped_reasons
 
             absolute_path = os.path.join(root, file_name)
+            if os.path.islink(absolute_path):
+                skipped_reasons.append(f"{file_name}: Symbolic link")
+                continue
             file_size = os.path.getsize(absolute_path)
 
             # Check if file should be skipped

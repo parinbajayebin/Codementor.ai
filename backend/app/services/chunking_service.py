@@ -118,6 +118,9 @@ def split_text_into_chunks(
                 current_end_line + 1,     # Convert to 1-indexed
             ))
 
+        if current_end_line == total_lines - 1:
+            break
+
         # Move to next chunk position, stepping back by overlap
         # Calculate how many lines to step back for overlap
         overlap_chars = 0

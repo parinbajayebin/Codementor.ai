@@ -92,19 +92,27 @@ def ask_question(request: AskQuestionRequest):
         if not retrieved_chunks:
             logger.warning(f"No code chunks retrieved for query on repo '{repo_id}'")
 
-        # Step 4: Format context and generate LLM response
         context_str = retrieval_service.format_context_for_llm(retrieved_chunks)
-        answer = llm_service.generate_answer(
-            question=question,
-            context=context_str,
-            chat_history=llm_history,
-        )
+        answer = "No relevant code was found in the index for this question."
+        if retrieved_chunks:
+            try:
+                answer = llm_service.generate_answer(
+                    question=question,
+                    context=context_str,
+                    chat_history=llm_history,
+                )
+            except llm_service.AnswerUnavailable as error:
+                logger.warning(f"Using source results for {repo_id}: {error}")
+                answer = "AI-generated answers are unavailable. Open a source to inspect matching code."
 
-        # Step 5: Extract citations used by the LLM
-        citations = citation_service.extract_citations(
-            answer=answer,
-            retrieved_chunks=retrieved_chunks,
-        )
+        citations = citation_service.extract_citations(answer, retrieved_chunks)
+        if retrieved_chunks and not citations:
+            sources = "\n".join(
+                f"- `{chunk['file_path']}`, lines {chunk['start_line']}–{chunk['end_line']} [Source {number}]"
+                for number, chunk in enumerate(retrieved_chunks, 1)
+            )
+            answer += f"\n\nRetrieved sources\n\n{sources}"
+            citations = citation_service.extract_citations(answer, retrieved_chunks)
 
         # Step 6: Update chat history in cache
         user_message = {

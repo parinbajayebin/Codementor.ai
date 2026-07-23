@@ -5,6 +5,8 @@ Every request body is validated through these models.
 If validation fails, FastAPI returns a 422 error automatically.
 """
 
+import re
+
 from pydantic import BaseModel, field_validator
 
 
@@ -23,24 +25,11 @@ class IngestRepositoryRequest(BaseModel):
         """Make sure the URL looks like a valid GitHub repository."""
         url = url.strip()
 
-        # Must start with https://github.com/
-        if not url.startswith("https://github.com/"):
-            raise ValueError(
-                "URL must start with https://github.com/. "
-                "Example: https://github.com/user/repo"
-            )
-
-        # Must have at least user/repo after github.com
-        path_parts = url.replace("https://github.com/", "").strip("/").split("/")
-        if len(path_parts) < 2 or not path_parts[0] or not path_parts[1]:
-            raise ValueError(
-                "URL must include owner and repo name. "
-                "Example: https://github.com/user/repo"
-            )
-
-        # Remove .git suffix if present
-        if url.endswith(".git"):
-            url = url[:-4]
+        url = url.rstrip("/").removesuffix(".git")
+        if not re.fullmatch(r"https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", url):
+            raise ValueError("Use a GitHub repository URL like https://github.com/owner/repo.")
+        if url.rsplit("/", 1)[-1] in {".", ".."}:
+            raise ValueError("URL must include a repository name.")
 
         return url
 

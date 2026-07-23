@@ -145,6 +145,8 @@ def ingest_repository(request: IngestRepositoryRequest):
                     f"{len(parsed_files)} files → {stored_count} chunks.",
             repo_id=repo_id,
             status="completed",
+            total_files=len(parsed_files),
+            total_chunks=stored_count,
         )
 
     except Exception as error:
@@ -190,12 +192,10 @@ def get_repository_status(repo_id: str):
 
 @router.get("/list")
 def list_repositories():
-    """List all ingested repositories from Redis cache."""
-    if not cache.is_connected:
-        return {"repositories": [], "message": "Cache unavailable"}
+    """List completed repositories."""
 
     try:
-        keys = cache.client.keys("repo:status:*")
+        keys = cache.keys("repo:status:*")
         repositories = []
         for key in keys:
             data = cache.get(key)
@@ -247,6 +247,7 @@ def delete_repository(repo_id: str):
     # Delete all cache keys for this repo
     cache.delete(f"repo:status:{repo_id}")
     cache.delete(f"repo:files:{repo_id}")
+    cache.delete(f"chat:history:{repo_id}")
     cache.delete_pattern(f"chat:{repo_id}:*")
     cache.delete_pattern(f"search:{repo_id}:*")
 

@@ -33,3 +33,4 @@ build/
 tmp/
 temp/
 cloned_repos/
+.codementor-data/

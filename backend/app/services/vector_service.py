@@ -12,6 +12,7 @@ to separate different repositories.
 """
 
 import uuid
+from threading import Lock
 
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
@@ -31,6 +32,7 @@ logger = get_logger(__name__)
 
 # Module-level client — created once, reused
 _client = None
+_client_lock = Lock()
 
 
 def get_qdrant_client() -> QdrantClient:
@@ -41,25 +43,21 @@ def get_qdrant_client() -> QdrantClient:
     """
     global _client
 
-    if _client is not None:
+    with _client_lock:
+        if _client is None:
+            if settings.qdrant_mode == "local":
+                _client = QdrantClient(path=str(settings.data_directory / "qdrant"))
+            elif settings.qdrant_mode == "cloud":
+                if not settings.qdrant_url or not settings.qdrant_api_key:
+                    raise ValueError("Cloud mode requires QDRANT_URL and QDRANT_API_KEY.")
+                _client = QdrantClient(
+                    url=settings.qdrant_url,
+                    api_key=settings.qdrant_api_key,
+                    timeout=30,
+                )
+            else:
+                raise ValueError("QDRANT_MODE must be local or cloud.")
         return _client
-
-    if not settings.qdrant_url or not settings.qdrant_api_key:
-        raise Exception(
-            "Qdrant credentials not configured. "
-            "Set QDRANT_URL and QDRANT_API_KEY in your .env file."
-        )
-
-    logger.info(f"Connecting to Qdrant at: {settings.qdrant_url[:30]}...")
-
-    _client = QdrantClient(
-        url=settings.qdrant_url,
-        api_key=settings.qdrant_api_key,
-        timeout=30,
-    )
-
-    logger.info("Qdrant client connected")
-    return _client
 
 
 def ensure_collection_exists():
@@ -72,6 +70,14 @@ def ensure_collection_exists():
     """
     client = get_qdrant_client()
     collection_name = settings.collection_name
+
+    if settings.qdrant_mode == "local":
+        if not client.collection_exists(collection_name):
+            client.create_collection(
+                collection_name=collection_name,
+                vectors_config=VectorParams(size=settings.embedding_dimension, distance=Distance.COSINE),
+            )
+        return
 
     # Check if collection already exists
     collections = client.get_collections().collections
