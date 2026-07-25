@@ -1,9 +1,0 @@
-services:
-  - type: web
-    name: codementor-ai
-    runtime: docker
-    plan: 1c-2g
-    healthCheckPath: /api/health
-    envVars:
-      - key: QDRANT_MODE
-        value: local

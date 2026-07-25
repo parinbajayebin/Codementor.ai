@@ -1,6 +1,9 @@
 /* API Client Service for CodeMentor AI Backend */
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || window.location.origin).replace(/\/$/, '');
+const productionApi = window.location.hostname === 'codementor-ai-pink.vercel.app'
+  ? 'https://codementor-ai-jv0b.onrender.com'
+  : window.location.origin;
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || productionApi).replace(/\/$/, '');
 
 async function handleResponse(response) {
   if (!response.ok) {

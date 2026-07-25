@@ -39,6 +39,6 @@ Open http://localhost:5173. Vite proxies API requests to port 8000. For a single
 
 ## Deploy
 
-`Dockerfile` builds the UI and serves it with FastAPI on the same origin. The app uses the host's `PORT`, defaulting to 8000. `render.yaml` defines a Render Docker web service. Connect this repository as a Render Blueprint and add any external service credentials in the host's environment settings.
+The existing deployment serves the frontend on [Vercel](https://codementor-ai-pink.vercel.app/) and the API on [Render](https://codementor-ai-jv0b.onrender.com/api/health). The production Vercel domain uses that Render API by default. For another Vercel domain or a preview deployment, set `VITE_API_BASE_URL` to the backend URL before building and include the frontend origin in Render's `ALLOWED_ORIGINS`.
 
-The Blueprint uses a paid 2 GB service to give the CPU embedding model room to run. Local storage on a hosted instance is ephemeral unless you attach a disk and point `DATA_DIRECTORY` at its mount path. Keep a credentialed deployment private or protect it at the hosting layer because the API is shared by everyone with access to the service.
+For self-hosting, the Dockerfile builds the UI and serves it with FastAPI on the same origin. The app uses the host's `PORT`, defaulting to 8000. Mount a volume at `DATA_DIRECTORY` to keep the local index and chat history across deployments.
