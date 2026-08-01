@@ -29,7 +29,7 @@ app = FastAPI(
         "unfamiliar GitHub repositories. Submit a repo URL, ask questions, "
         "and get cited answers grounded in actual source code."
     ),
-    version="0.1.0",
+    version="0.2.0",
 )
 
 # ------------------------------------------------------------------
@@ -66,7 +66,7 @@ def health_check():
     """
     return HealthResponse(
         status="healthy",
-        version="0.1.0",
+        version=app.version,
         redis_connected=cache.is_connected,
     )
 

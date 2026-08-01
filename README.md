@@ -4,7 +4,7 @@ CodeMentor AI helps developers get oriented in public GitHub repositories. It in
 
 ## Run locally
 
-Install Git, Python 3.11 or 3.12, and Node.js 24. Copy `.env.example` to `.env` if you want to configure an external service. Local storage and source search work without credentials. The first ingestion downloads the public embedding model.
+Install Git, Python 3.11 or 3.12, and Node.js 24. Copy `.env.example` to `.env` if you want to configure an external service. Local storage and source search work without credentials. The first ingestion downloads the public BGE embedding model. FastEmbed runs it locally via ONNX on CPU.
 
 From the repository root, install and start the API:
 
