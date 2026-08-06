@@ -29,7 +29,7 @@ app = FastAPI(
         "unfamiliar GitHub repositories. Submit a repo URL, ask questions, "
         "and get cited answers grounded in actual source code."
     ),
-    version="0.2.1",
+    version="0.2.2",
 )
 
 # ------------------------------------------------------------------

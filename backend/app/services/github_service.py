@@ -128,7 +128,7 @@ def cleanup_repository(repo_id: str) -> bool:
     clone_path = os.path.join(settings.clone_directory, repo_id)
 
     if os.path.exists(clone_path):
-        shutil.rmtree(clone_path, onexc=force_remove_readonly)
+        shutil.rmtree(clone_path, onerror=force_remove_readonly)
         logger.info(f"Cleaned up cloned repo: {clone_path}")
         return True
 
