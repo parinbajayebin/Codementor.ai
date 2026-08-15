@@ -5,6 +5,22 @@ const productionApi = window.location.hostname === 'codementor-ai-pink.vercel.ap
   : window.location.origin;
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || productionApi).replace(/\/$/, '');
 
+const sessionKey = 'codementor-chat-session';
+let sessionId;
+
+function sessionHeaders() {
+  if (!sessionId) {
+    sessionId = window.crypto.randomUUID();
+    try {
+      sessionId = window.localStorage.getItem(sessionKey) || sessionId;
+      window.localStorage.setItem(sessionKey, sessionId);
+    } catch {
+      // Keep an in-memory session if browser storage is restricted.
+    }
+  }
+  return { 'X-CodeMentor-Session': sessionId };
+}
+
 async function handleResponse(response) {
   if (!response.ok) {
     let errorDetail = 'An unexpected error occurred';
@@ -30,7 +46,7 @@ export const api = {
   async ingestRepo(githubUrl) {
     const res = await fetch(`${API_BASE_URL}/api/repository/ingest`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...sessionHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ github_url: githubUrl }),
     });
     return handleResponse(res);
@@ -44,7 +60,7 @@ export const api = {
 
   // List Ingested Repositories
   async listRepos() {
-    const res = await fetch(`${API_BASE_URL}/api/repository/list`);
+    const res = await fetch(`${API_BASE_URL}/api/repository/list`, { headers: sessionHeaders() });
     return handleResponse(res);
   },
 
@@ -52,6 +68,7 @@ export const api = {
   async deleteRepo(repoId) {
     const res = await fetch(`${API_BASE_URL}/api/repository/${repoId}`, {
       method: 'DELETE',
+      headers: sessionHeaders(),
     });
     return handleResponse(res);
   },
@@ -69,7 +86,7 @@ export const api = {
   async askQuestion(repoId, question) {
     const res = await fetch(`${API_BASE_URL}/api/chat/ask`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...sessionHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ repo_id: repoId, question: question }),
     });
     return handleResponse(res);
@@ -77,7 +94,7 @@ export const api = {
 
   // Fetch Chat History
   async getChatHistory(repoId) {
-    const res = await fetch(`${API_BASE_URL}/api/chat/${repoId}/history`);
+    const res = await fetch(`${API_BASE_URL}/api/chat/${repoId}/history`, { headers: sessionHeaders() });
     return handleResponse(res);
   },
 
@@ -85,6 +102,7 @@ export const api = {
   async clearChatHistory(repoId) {
     const res = await fetch(`${API_BASE_URL}/api/chat/${repoId}/history`, {
       method: 'DELETE',
+      headers: sessionHeaders(),
     });
     return handleResponse(res);
   },

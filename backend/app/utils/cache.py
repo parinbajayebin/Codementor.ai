@@ -18,17 +18,17 @@ class Cache:
     def __init__(self):
         self.client = None
         self.path = settings.data_directory / "cache.sqlite3"
-        if settings.redis_url:
+        if settings.redis_url.strip():
             try:
                 client = redis.from_url(
-                    settings.redis_url,
+                    settings.redis_url.strip(),
                     decode_responses=True,
                     socket_connect_timeout=2,
                     socket_timeout=2,
                 )
                 client.ping()
                 self.client = client
-            except redis.RedisError:
+            except (redis.RedisError, ValueError):
                 logger.warning("Redis unavailable; using local SQLite storage.")
 
     @property

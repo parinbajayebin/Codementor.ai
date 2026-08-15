@@ -9,7 +9,10 @@ Endpoints:
     POST /api/repository/search    - Search for code chunks (Phase 2)
 """
 
-from fastapi import APIRouter, HTTPException
+from threading import BoundedSemaphore
+from uuid import UUID
+
+from fastapi import APIRouter, Header, HTTPException
 
 from app.models.requests import IngestRepositoryRequest
 from app.models.responses import (
@@ -29,6 +32,7 @@ from app.utils.cache import cache
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
+ingest_slot = BoundedSemaphore(1)
 
 # Create a router with the /api/repository prefix
 router = APIRouter(prefix="/api/repository", tags=["Repository"])
@@ -39,7 +43,18 @@ router = APIRouter(prefix="/api/repository", tags=["Repository"])
     response_model=IngestResponse,
     responses={400: {"model": ErrorResponse}, 500: {"model": ErrorResponse}},
 )
-def ingest_repository(request: IngestRepositoryRequest):
+def ingest_repository(
+    request: IngestRepositoryRequest, x_codementor_session: UUID | None = Header(default=None)
+):
+    if not ingest_slot.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="Another repository is being indexed. Try again shortly.")
+    try:
+        return _ingest_repository(request, x_codementor_session)
+    finally:
+        ingest_slot.release()
+
+
+def _ingest_repository(request, session):
     """
     Ingest a GitHub repository for analysis.
 
@@ -57,6 +72,15 @@ def ingest_repository(request: IngestRepositoryRequest):
     # Step 1: Generate repo ID
     repo_id = github_service.generate_repo_id(github_url)
     owner, repo_name = github_service.get_repo_owner_and_name(github_url)
+
+    existing = cache.get(f"repo:status:{repo_id}")
+    if existing and existing.get("status") == "completed":
+        if existing["github_url"].lower() != github_url.lower():
+            raise HTTPException(status_code=409, detail="This repository conflicts with an existing index identifier.")
+        return IngestResponse(
+            message=existing["message"], repo_id=repo_id, status="completed",
+            total_files=existing["total_files"], total_chunks=existing["total_chunks"],
+        )
 
     # Update status in cache
     cache.set(f"repo:status:{repo_id}", {
@@ -118,9 +142,14 @@ def ingest_repository(request: IngestRepositoryRequest):
         # Step 7: Clean up cloned repo
         github_service.cleanup_repository(repo_id)
 
+        cache.delete_pattern(f"search:{repo_id}:*")
+
         # Cache file list
         file_list = [f.to_dict() for f in parsed_files]
         cache.set(f"repo:files:{repo_id}", file_list, ttl_seconds=1800)
+
+        if session:
+            cache.set(f"repo:session:{repo_id}", str(session), ttl_seconds=86400)
 
         # Update status to completed
         cache.set(f"repo:status:{repo_id}", {
@@ -191,7 +220,7 @@ def get_repository_status(repo_id: str):
 
 
 @router.get("/list")
-def list_repositories():
+def list_repositories(x_codementor_session: UUID | None = Header(default=None)):
     """List completed repositories."""
 
     try:
@@ -200,7 +229,8 @@ def list_repositories():
         for key in keys:
             data = cache.get(key)
             if data and data.get("status") == "completed":
-                repositories.append(data)
+                session = cache.get(f"repo:session:{data['repo_id']}") if x_codementor_session else None
+                repositories.append({**data, "can_delete": session is not None and session == str(x_codementor_session)})
         return {"repositories": repositories}
     except Exception as error:
         logger.error(f"Error listing repositories: {error}")
@@ -229,7 +259,7 @@ def search_repository_chunks(repo_id: str, question: str):
     "/{repo_id}",
     responses={404: {"model": ErrorResponse}},
 )
-def delete_repository(repo_id: str):
+def delete_repository(repo_id: str, x_codementor_session: UUID | None = Header(default=None)):
     """Delete a repository, its cached data, and its vectors from Qdrant."""
     cached_status = cache.get(f"repo:status:{repo_id}")
     if cached_status is None:
@@ -238,15 +268,16 @@ def delete_repository(repo_id: str):
             detail=f"No repository found with ID: {repo_id}",
         )
 
-    # Delete vectors from Qdrant
-    try:
-        vector_service.delete_repo_vectors(repo_id)
-    except Exception as error:
-        logger.warning(f"Could not delete vectors (Qdrant may be unavailable): {error}")
+    owner_session = cache.get(f"repo:session:{repo_id}")
+    if not x_codementor_session or owner_session != str(x_codementor_session):
+        raise HTTPException(status_code=403, detail="Only the browser session that indexed this repository can remove it.")
+    if not vector_service.delete_repo_vectors(repo_id):
+        raise HTTPException(status_code=503, detail="Could not remove repository vectors. Try again shortly.")
 
     # Delete all cache keys for this repo
     cache.delete(f"repo:status:{repo_id}")
     cache.delete(f"repo:files:{repo_id}")
+    cache.delete(f"repo:session:{repo_id}")
     cache.delete(f"chat:history:{repo_id}")
     cache.delete_pattern(f"chat:{repo_id}:*")
     cache.delete_pattern(f"search:{repo_id}:*")

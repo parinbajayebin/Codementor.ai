@@ -37,6 +37,21 @@ Open http://localhost:5173. Vite proxies API requests to port 8000. For a single
 - **Temporary Git clones** are removed after ingestion. Run a single API worker with embedded Qdrant.
 - **Split hosting** can set `VITE_API_BASE_URL` when building the frontend and set `ALLOWED_ORIGINS` on the backend to the frontend origin.
 
+## Retrieval and evaluation
+
+1. Filter supported files from a shallow GitHub clone. Split on line boundaries with overlap and keep each chunk's file and line range.
+2. Generate 384-dimensional BGE embeddings with FastEmbed ONNX. Qdrant retrieves a repository-scoped candidate pool using cosine similarity.
+3. Rerank up to 40 candidates for the default five-result search. The lightweight scorer combines cosine similarity with path, identifier, and declaration matches, penalizes repeated files, and removes duplicate text and heavily overlapping ranges. This is a heuristic reranker over dense candidates. The project uses pretrained models without fine-tuning.
+4. Send budgeted, numbered source records to OpenRouter. The prompt identifies repository text as untrusted data. The API checks that citation numbers resolve to retrieved code and falls back to a source list when the model is unavailable or supplies no valid references. Valid source references do not guarantee that every claim is supported.
+
+Pass the same random UUID in the `X-CodeMentor-Session` header for chat history and to remove indexes created by that session. The frontend supplies this automatically. Repository indexes are shared, chat history expires after 24 hours, and the session token is browser-scoped rather than a user account. Internet-facing multi-user deployments still need authenticated tenancy, request quotas, monitoring, and durable storage. The first model download on a cold instance may take several minutes.
+
+Run `python -m unittest discover -s tests` from `backend` for regression checks covering reranking, overlapping chunks, context budgets, and source alignment.
+
+The small development benchmark labels file-and-snippet evidence for eight questions on `pallets/itsdangerous` at commit `672971d`. Dense MRR@5 was **0.550**, and reranked MRR@5 was **0.729**. Both found the expected evidence in the top five for **7 of 8** questions, with some individual questions regressing. This development set measures retrieval ranking on one repository.
+
+Reproduce it with `python evaluate_retrieval.py /path/to/itsdangerous` from `backend`.
+
 ## Deploy
 
 The existing deployment serves the frontend on [Vercel](https://codementor-ai-pink.vercel.app/) and the API on [Render](https://codementor-ai-jv0b.onrender.com/api/health). The production Vercel domain uses that Render API by default. For another Vercel domain or a preview deployment, set `VITE_API_BASE_URL` to the backend URL before building and include the frontend origin in Render's `ALLOWED_ORIGINS`.

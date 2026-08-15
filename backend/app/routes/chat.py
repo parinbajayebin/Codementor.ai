@@ -7,8 +7,11 @@ Endpoints:
     DELETE /api/chat/{id}/history  - Clear chat history for a repository
 """
 
+import re
 import time
-from fastapi import APIRouter, HTTPException
+from uuid import UUID
+
+from fastapi import APIRouter, Header, HTTPException
 
 from app.models.requests import AskQuestionRequest
 from app.models.responses import (
@@ -37,7 +40,7 @@ router = APIRouter(prefix="/api/chat", tags=["Chat"])
     response_model=AskQuestionResponse,
     responses={404: {"model": ErrorResponse}, 500: {"model": ErrorResponse}},
 )
-def ask_question(request: AskQuestionRequest):
+def ask_question(request: AskQuestionRequest, x_codementor_session: UUID | None = Header(default=None)):
     """
     Ask a question about an ingested repository.
 
@@ -52,7 +55,7 @@ def ask_question(request: AskQuestionRequest):
     repo_id = request.repo_id
     question = request.question
 
-    logger.info(f"Chat request for repo '{repo_id}': {question[:50]}...")
+    logger.info(f"Chat request for repository {repo_id}")
 
     # Step 1: Verify repository exists (check cache first, fallback to Qdrant)
     repo_exists = False
@@ -72,8 +75,8 @@ def ask_question(request: AskQuestionRequest):
 
     try:
         # Step 2: Fetch chat history (to pass context to LLM)
-        history_key = f"chat:history:{repo_id}"
-        cached_history = cache.get(history_key) or []
+        history_key = f"chat:{repo_id}:session:{x_codementor_session}"
+        cached_history = (cache.get(history_key) or []) if x_codementor_session else []
 
         # Convert cached message list format for LLM context
         llm_history = []
@@ -94,6 +97,7 @@ def ask_question(request: AskQuestionRequest):
 
         context_str = retrieval_service.format_context_for_llm(retrieved_chunks)
         answer = "No relevant code was found in the index for this question."
+        fallback_message = "AI-generated answers are unavailable. Open a source to inspect matching code."
         if retrieved_chunks:
             try:
                 answer = llm_service.generate_answer(
@@ -103,10 +107,19 @@ def ask_question(request: AskQuestionRequest):
                 )
             except llm_service.AnswerUnavailable as error:
                 logger.warning(f"Using source results for {repo_id}: {error}")
-                answer = "AI-generated answers are unavailable. Open a source to inspect matching code."
+                answer = fallback_message
 
+        source_numbers = {str(i) for i in range(1, len(retrieved_chunks) + 1)}
+        answer = re.sub(
+            r"\[Source\s+(\d+)\]",
+            lambda match: match[0] if match[1].lstrip("0") in source_numbers else "",
+            answer,
+            flags=re.IGNORECASE,
+        )
         citations = citation_service.extract_citations(answer, retrieved_chunks)
         if retrieved_chunks and not citations:
+            if answer != fallback_message:
+                answer = "The model did not provide a valid source reference. Inspect the retrieved code below."
             sources = "\n".join(
                 f"- `{chunk['file_path']}`, lines {chunk['start_line']}–{chunk['end_line']} [Source {number}]"
                 for number, chunk in enumerate(retrieved_chunks, 1)
@@ -136,7 +149,8 @@ def ask_question(request: AskQuestionRequest):
         if len(cached_history) > 20:
             cached_history = cached_history[-20:]
 
-        cache.set(history_key, cached_history, ttl_seconds=86400)  # 24 hour history TTL
+        if x_codementor_session:
+            cache.set(history_key, cached_history, ttl_seconds=86400)
 
         return AskQuestionResponse(
             repo_id=repo_id,
@@ -147,7 +161,7 @@ def ask_question(request: AskQuestionRequest):
 
     except Exception as error:
         logger.error(f"Error in chat processing for {repo_id}: {error}")
-        raise HTTPException(status_code=500, detail=str(error))
+        raise HTTPException(status_code=500, detail="Could not prepare the answer. Try again shortly.")
 
 
 @router.get(
@@ -155,7 +169,7 @@ def ask_question(request: AskQuestionRequest):
     response_model=ChatHistoryResponse,
     responses={404: {"model": ErrorResponse}},
 )
-def get_chat_history(repo_id: str):
+def get_chat_history(repo_id: str, x_codementor_session: UUID | None = Header(default=None)):
     """Get the conversation history for a specific repository."""
     # Verify repo exists
     repo_exists = False
@@ -171,8 +185,8 @@ def get_chat_history(repo_id: str):
             detail=f"Repository '{repo_id}' not found",
         )
 
-    history_key = f"chat:history:{repo_id}"
-    history_data = cache.get(history_key) or []
+    history_key = f"chat:{repo_id}:session:{x_codementor_session}"
+    history_data = (cache.get(history_key) or []) if x_codementor_session else []
 
     # Map raw cached dicts to ChatMessage models
     messages = []
@@ -198,7 +212,7 @@ def get_chat_history(repo_id: str):
     "/{repo_id}/history",
     responses={404: {"model": ErrorResponse}},
 )
-def clear_chat_history(repo_id: str):
+def clear_chat_history(repo_id: str, x_codementor_session: UUID | None = Header(default=None)):
     """Clear conversation history for a specific repository."""
     # Verify repo exists
     repo_exists = False
@@ -214,8 +228,8 @@ def clear_chat_history(repo_id: str):
             detail=f"Repository '{repo_id}' not found",
         )
 
-    history_key = f"chat:history:{repo_id}"
-    cache.delete(history_key)
+    if x_codementor_session:
+        cache.delete(f"chat:{repo_id}:session:{x_codementor_session}")
 
     logger.info(f"Cleared chat history for: {repo_id}")
     return {"message": f"Chat history for repository '{repo_id}' cleared"}

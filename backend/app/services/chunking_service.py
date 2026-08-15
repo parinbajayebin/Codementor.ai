@@ -109,9 +109,9 @@ def split_text_into_chunks(
             current_end_line = i
 
         # Create the chunk text
-        chunk_text = "\n".join(current_chunk_lines).strip()
+        chunk_text = "\n".join(current_chunk_lines)
 
-        if chunk_text:  # Don't add empty chunks
+        if chunk_text.strip():
             chunks.append((
                 chunk_text,
                 current_start_line + 1,  # Convert to 1-indexed

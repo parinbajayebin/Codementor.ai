@@ -9,7 +9,7 @@ import {
   Loader2,
   AlertCircle
 } from 'lucide-react';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
+import { PrismAsyncLight as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { api } from '../services/api';
 import CitationModal from './CitationModal';
@@ -55,7 +55,8 @@ export default function ChatView({ activeRepo, showToast }) {
   }, [activeRepo]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const scrollPanel = messagesEndRef.current?.parentElement;
+    if (scrollPanel) scrollPanel.scrollTop = scrollPanel.scrollHeight;
   }, [messages, loading]);
 
   const loadHistory = async (repoId) => {
@@ -70,7 +71,7 @@ export default function ChatView({ activeRepo, showToast }) {
   };
 
   const handleAsk = async (queryText = question) => {
-    if (!queryText.trim()) return;
+    if (loading || !queryText.trim()) return;
     if (!activeRepo) {
       showToast('Please select or ingest a repository first!', 'error');
       return;
@@ -156,11 +157,11 @@ export default function ChatView({ activeRepo, showToast }) {
     }
 
     return (
-      <div className="font-sans text-sm space-y-3 leading-relaxed text-black">
+      <div className="font-sans text-sm space-y-3 leading-relaxed text-black whitespace-pre-wrap">
         {segments.map((seg, segIdx) => {
           if (seg.type === 'code') {
             return (
-              <div key={segIdx} className="border-2 border-black shadow-[3px_3px_0px_#000] overflow-hidden" style={{ marginBottom: 0 }}>
+              <div key={segIdx} className="border border-gray-300 rounded-lg overflow-hidden" style={{ marginBottom: 0 }}>
                 <div className="bg-gray-900 text-gray-400 px-3 py-1.5 text-[10px] font-mono font-bold flex items-center justify-between border-b border-gray-700">
                   <span>📄 {seg.language.toUpperCase()}</span>
                 </div>
@@ -212,7 +213,7 @@ export default function ChatView({ activeRepo, showToast }) {
                   return (
                     <code
                       key={`${segIdx}-${i}`}
-                      className="bg-gray-900 text-green-400 px-1.5 py-0.5 mx-0.5 text-xs font-mono border border-black"
+                      className="bg-emerald-50 text-emerald-900 px-1.5 py-0.5 rounded text-xs font-mono"
                     >
                       {inlineMatch[1]}
                     </code>
@@ -238,7 +239,7 @@ export default function ChatView({ activeRepo, showToast }) {
     return (
       <div className="cyber-card p-12 text-center space-y-4">
         <AlertCircle size={48} className="mx-auto text-[var(--neon-pink)]" />
-        <h3 className="text-2xl font-black text-black">NO ACTIVE REPOSITORY SELECTED</h3>
+        <h3 className="text-2xl font-black text-black">Select a repository</h3>
         <p className="font-mono text-sm text-gray-700 max-w-md mx-auto font-bold">
           Please ingest or select a repository from the <strong>"1. INGEST REPOSITORY"</strong> tab 
           to start asking RAG questions grounded in code.
@@ -253,7 +254,7 @@ export default function ChatView({ activeRepo, showToast }) {
       {/* Selected Repo Header Bar */}
       <div className="cyber-card cyber-card-cyan p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
-          <span className="font-mono text-xs font-bold uppercase text-black">ACTIVE REPOSITORY CONTEXT:</span>
+          <span className="font-mono text-xs font-bold uppercase text-black">Ask the codebase</span>
           <h2 className="text-2xl font-black tracking-tight text-black flex items-center gap-2">
             <Sparkles size={24} className="text-black" />
             {activeRepo.repo_id}
@@ -262,14 +263,14 @@ export default function ChatView({ activeRepo, showToast }) {
 
         <div className="flex items-center gap-3">
           <span className="cyber-badge cyber-badge-yellow text-xs">
-            {activeRepo.total_chunks || 'Indexed'} CHUNKS
+            {activeRepo.total_chunks || 'Indexed'} chunks
           </span>
           <button
             onClick={handleClearHistory}
             className="cyber-btn cyber-btn-pink text-xs py-2 px-3"
             title="Clear Chat History"
           >
-            <Trash2 size={14} /> CLEAR HISTORY
+            <Trash2 size={14} /> Clear history
           </button>
         </div>
       </div>
@@ -277,7 +278,7 @@ export default function ChatView({ activeRepo, showToast }) {
       {/* Suggested Prompt Chips */}
       <div className="cyber-card p-4">
         <span className="font-mono text-xs font-bold text-gray-700 uppercase block mb-3">
-          💡 SUGGESTED QUESTIONS:
+          Suggested questions
         </span>
         <div className="flex flex-wrap gap-3">
           {SUGGESTED_PROMPTS.map((prompt, idx) => (
@@ -295,11 +296,11 @@ export default function ChatView({ activeRepo, showToast }) {
       </div>
 
       {/* Messages Scroll Area */}
-      <div className="cyber-card p-6 min-h-[500px] max-h-[650px] overflow-y-auto space-y-6 font-mono bg-white">
+      <div className="chat-scroll cyber-card p-4 sm:p-6 min-h-[340px] max-h-[600px] overflow-y-auto space-y-5" role="log" aria-label="Chat messages">
         {messages.length === 0 ? (
-          <div className="p-12 text-center border-2 border-dashed border-black bg-yellow-50 text-gray-800 space-y-3">
+          <div className="p-8 text-center border border-dashed border-gray-300 rounded-xl bg-gray-50 text-gray-800 space-y-3">
             <MessageSquare size={40} className="mx-auto text-[var(--neon-purple)]" />
-            <p className="font-bold text-base text-black">NO CONVERSATION YET</p>
+            <p className="font-bold text-base text-black">Start with a question</p>
             <p className="text-xs font-bold">Ask any architectural or code structure question about <strong>{activeRepo.repo_id}</strong>!</p>
           </div>
         ) : (
@@ -311,15 +312,15 @@ export default function ChatView({ activeRepo, showToast }) {
               }`}
             >
               <div
-                className={`max-w-[90%] md:max-w-[85%] p-5 border-2 border-black shadow-[4px_4px_0px_#000] ${
+                className={`chat-message p-3 sm:p-5 ${
                   msg.role === 'user'
-                    ? 'bg-yellow-300 text-black font-bold'
+                    ? 'chat-message-user'
                     : 'bg-white text-black'
                 }`}
               >
                 <div className="flex items-center justify-between gap-4 mb-3 pb-2 border-b border-black/20">
                   <span className="font-black text-xs uppercase flex items-center gap-2 text-black">
-                    {msg.role === 'user' ? '👤 YOU' : '🤖 CODEMENTOR AI'}
+                    {msg.role === 'user' ? 'You' : 'CodeMentor AI'}
                   </span>
                   <span className="text-[10px] opacity-75 font-mono text-black font-bold">
                     {msg.timestamp ? new Date(msg.timestamp * 1000).toLocaleTimeString() : ''}
@@ -337,7 +338,7 @@ export default function ChatView({ activeRepo, showToast }) {
                 {/* Citations Preview Footer */}
                 {msg.citations && msg.citations.length > 0 && (
                   <div className="mt-4 pt-3 border-t border-dashed border-black/20 flex flex-wrap gap-2 items-center">
-                    <span className="text-[11px] font-bold uppercase text-black">SOURCE CITATIONS:</span>
+                    <span className="text-[11px] font-bold uppercase text-black">Sources</span>
                     {msg.citations.map((c, cIdx) => (
                       <button
                         key={cIdx}
@@ -357,7 +358,7 @@ export default function ChatView({ activeRepo, showToast }) {
         {loading && (
           <div className="flex items-center gap-3 p-4 cyber-card cyber-card-yellow animate-pulse max-w-md font-mono text-xs font-bold text-black">
             <Loader2 size={18} className="animate-spin text-black" />
-            <span>SEARCHING QDRANT VECTORS & GENERATING ANSWER VIA QWEN LLM...</span>
+            <span>Finding relevant code and preparing an answer…</span>
           </div>
         )}
 
@@ -368,6 +369,8 @@ export default function ChatView({ activeRepo, showToast }) {
       <div className="flex gap-4">
         <input
           type="text"
+          aria-label="Question about the repository"
+          maxLength={2000}
           placeholder={`Ask a question about ${activeRepo.repo_id}... (e.g. How does error handling work?)`}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
@@ -381,7 +384,7 @@ export default function ChatView({ activeRepo, showToast }) {
           className="cyber-btn cyber-btn-green text-base py-3.5 px-8"
         >
           {loading ? <Loader2 size={18} className="animate-spin text-black" /> : <Send size={18} className="text-black" />}
-          ASK MENTOR
+          Ask
         </button>
       </div>
 

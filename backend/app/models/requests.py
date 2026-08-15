@@ -7,7 +7,7 @@ If validation fails, FastAPI returns a 422 error automatically.
 
 import re
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 
 class IngestRepositoryRequest(BaseModel):
@@ -42,7 +42,7 @@ class AskQuestionRequest(BaseModel):
         {"repo_id": "user-repo", "question": "How does auth work?"}
     """
     repo_id: str
-    question: str
+    question: str = Field(max_length=2000)
 
     @field_validator("question")
     @classmethod
